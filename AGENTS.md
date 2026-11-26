@@ -1,4 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
+
+复审继承：~/.agents/DEV_RULES.md §4
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
@@ -12,4 +14,4 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 ## 集成策略（D-SOLO-DIRECT-20261107）
 
-canonical 为 main，integration=direct；机器声明为 `.governance/project.json`。Jeffrey 已持续授权本人单人新旧项目统一 direct：任务分支开发、并行写入用独立 worktree；完成适用验证与独立对抗复核后，由负责人自动合入 main 并同步已授权远端，不新建 PR 或重复索要合并确认。原单次文档直提记录不再作为长期集成规则。当前未安装本地 governance hook，不把 JSON 存在当 hook 已启用；中央完成门按该声明验准确候选。既有 PR1、未审候选、WIP 和业务合同 TODO 保留，不自动合并、关闭或发布。决策与验证见 [回执](docs/handoff/SOLO-DIRECT-20261107/RECEIPT.md)。
+canonical 为 main，integration=direct；机器声明为 `.governance/project.json`。Jeffrey 已持续授权本人单人新旧项目统一 direct：任务分支开发、并行写入用独立 worktree；完成项目验证及本合同继承的复核要求后，由负责人自动合入 main 并同步已授权远端，不新建 PR 或重复索要合并确认。原单次文档直提记录不再作为长期集成规则。合同变更以本机实际启用的 Git 钩子为准；中央完成门按该声明验准确候选。既有 PR1、未审候选、WIP 和业务合同 TODO 保留，不自动合并、关闭或发布。决策与验证见 [回执](docs/handoff/SOLO-DIRECT-20261107/RECEIPT.md)。
