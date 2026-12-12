@@ -6,6 +6,8 @@
 
 ## 近期流水
 
+**2026-12-12·运行证据支持按调用与读取合计排序，区分最近场景验收失败与加载失败。** 仅调整页面展示并说明版本比对只覆盖 `SKILL.md`。保留默认顺序、采集范围和验收判定。26 项测试、lint 与构建通过。Playwright 用受控样例核实两类失败、交叉筛选、顺序恢复及窄屏布局，真实本机接口验证排序与恢复。真实日志覆盖有限，验收失败分支使用样例验证。
+
 **2026-11-17·PR #1 运行证据功能已集成 main（direct 合同闭环）。** 收尾审计窗口执行：本地复验全过（`npm test` 26/26、lint 0、build 0）→ 独立对抗复审（GLM 满配 TOOLED 窗口，34 断言+9 项 HTTP 实测：伪装 Host×4/Next 规范化差异/跨源/origin:null/端口错配全 403、IPv6 疑点实测排除、验收绑定 12 反例全 fail-closed、正例真通过；结论 0×P0-P2、3×P3 观察项不阻塞；[复审回执](docs/handoff/review-pr1-runtime-evidence-20261117.md)）→ 本地合并（与 main 的 origin-meta/STATUS 冲突语义融合：保留 nestedDuplicate 检查项+采用 PR 的 notInCC 文案）→ push。至此该功能经 Hy3（PR 时）+GLM（本次）两轮异模型复核。PR #1 随 push 自动标记 merged，远端分支已删。
 
 **2026-11-07·SOLO-DIRECT-20261107 已集成。** 本人单人项目main/direct合同与机器声明已落地，真实完成门通过；检查与满配独立对抗齐，任务分支/worktree/业务验证和发布边界保留。仅治理变更，无业务部署；[完整回执](docs/handoff/SOLO-DIRECT-20261107/RECEIPT.md)。
