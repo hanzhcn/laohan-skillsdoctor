@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-复审继承：~/.agents/DEV_RULES.md §4
+全局开发准则与复核分级见 `~/.agents/AGENTS.md`。
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
