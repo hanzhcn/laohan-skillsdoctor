@@ -2,7 +2,7 @@
 
 > 本地只读的 **AI Agent Skills 体检与运行证据仪表盘** —— 面向 Claude Code / Codex / Antigravity / Paseo 等兼容 `~/.agents/skills` 的生态，一眼看清你的 skills 来自哪里、有没有断链/漂移/副本污染，以及到底有没有被宿主真实看到、调用并跑通。
 
-简体中文 · [English](./README.en.md)
+**简体中文** · [English](./README.en.md) · [laohan-skills 技能包](https://github.com/hanzhcn/laohan-skills) · [官网 laohan.ai](https://laohan.ai) · [提示词速查](https://prompt.hanzhenhua.com) · [数字人智能体](https://a.hanzhenhua.com) · 抖音「**老韩AI**」
 
 > 原名 `skill-doctor`，2026-10 起更名为 `laohan-skillsdoctor`。
 
@@ -151,10 +151,12 @@ npm run build    # Next.js 16 生产构建验证
 
 | 项目 | 简介 | 入口 |
 |------|------|------|
-| **laohan-skills** | 我自己高频在用的 9 个独立 Agent Skills：全平台内容下载与离线转录、口播创作引擎、抖音合规审查、B-roll 素材供应、数字人音色资产、爆款盲评校准、技术三路核验等，拆箱即用 | [GitHub](https://github.com/hanzhcn/laohan-skills) |
+| **laohan-skills** | 我自己高频在用的 9 个独立 Agent Skills：全平台内容下载与离线转录、口播创作引擎、抖音合规审查、B-roll 素材供应、数字人音色资产、爆款盲评校准、技术三路核验等，拆箱即用 | [github.com/hanzhcn/laohan-skills](https://github.com/hanzhcn/laohan-skills) |
 | **老韩AI 官网** | 「一个 BOT 获客，一个 BOT 成交」—— AI 自动化获客与成交增长方法论与产品矩阵 | [laohan.ai](https://laohan.ai) |
 | **数字人口播智能体** | 「少一点重复拍摄，多一点爆款复刻」—— 面向创作者与团队的数字人口播短视频生产工具 | [a.hanzhenhua.com](https://a.hanzhenhua.com) |
 | **老韩提示词库** | 38 份真实业务打磨出的结构化提示词，支持在线分类检索与一键复制 | [prompt.hanzhenhua.com](https://prompt.hanzhenhua.com) · [GitHub](https://github.com/hanzhcn/laohan-prompts) |
+
+更多实战演示欢迎在抖音 / B站搜索「**老韩AI**」，或访问我的 [GitHub 主页](https://github.com/hanzhcn)。
 
 ---
 

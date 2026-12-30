@@ -2,7 +2,7 @@
 
 > A local, read-only **health & runtime-evidence dashboard for AI Agent Skills** — inspect where every skill in your Claude Code / Codex / Antigravity / Paseo (`~/.agents/skills`) setup comes from, catch dangling symlinks, repo drift, and plugin copy pollution, and verify what hosts actually see and invoke.
 
-[简体中文](./README.md) · English
+[简体中文](./README.md) · **English** · [laohan-skills](https://github.com/hanzhcn/laohan-skills) · [Website (laohan.ai)](https://laohan.ai) · [Prompt Cheat Sheet](https://prompt.hanzhenhua.com) · [Digital Human Studio](https://a.hanzhenhua.com)
 
 > Formerly `skill-doctor`, renamed to `laohan-skillsdoctor` in October 2026.
 
@@ -114,7 +114,7 @@ npm run build    # Next.js 16 production build
 
 | Project | Description | Link |
 |---------|-------------|------|
-| **laohan-skills** | 9 curated, standalone Agent Skills distilled from daily workflows (multi-platform media/text acquisition, spoken-script creation, compliance check, B-roll sourcing, voice assets, scoring, technical verification) | [GitHub](https://github.com/hanzhcn/laohan-skills) |
+| **laohan-skills** | 9 curated, standalone Agent Skills distilled from daily workflows (multi-platform media/text acquisition, spoken-script creation, compliance check, B-roll sourcing, voice assets, scoring, technical verification) | [github.com/hanzhcn/laohan-skills](https://github.com/hanzhcn/laohan-skills) |
 | **laohan.ai** | Official website — AI growth & automated acquisition/conversion workflows | [laohan.ai](https://laohan.ai) |
 | **Digital Human Video Agent** | AI spoken-video production tool for creators and teams | [a.hanzhenhua.com](https://a.hanzhenhua.com) |
 | **laohan-prompts** | 38 production-tested structured prompts with live search & one-click copy | [prompt.hanzhenhua.com](https://prompt.hanzhenhua.com) · [GitHub](https://github.com/hanzhcn/laohan-prompts) |
