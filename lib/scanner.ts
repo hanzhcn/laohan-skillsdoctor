@@ -1,6 +1,6 @@
-import fs from "fs";
-import path from "path";
-import { PATHS } from "./paths";
+import fs from "node:fs";
+import path from "node:path";
+import { resolvePaths, type DoctorPaths } from "./paths.ts";
 import type {
   Skill,
   LockEntry,
@@ -8,9 +8,9 @@ import type {
   PathInfo,
   ScanResult,
   Origin,
-} from "./types";
-import { classify } from "./classify";
-import { checkHealth } from "./health";
+} from "./types.ts";
+import { classify } from "./classify.ts";
+import { checkHealth, loadNotccIgnore } from "./health.ts";
 
 function readJSON<T>(p: string): T | null {
   try {
@@ -45,48 +45,85 @@ function pathInfo(p: string): PathInfo {
   return { state: "real", exists: true };
 }
 
-function readLock(): Map<string, LockEntry> {
+function readLock(lockFile: string): Map<string, LockEntry> {
   const m = new Map<string, LockEntry>();
-  const d = readJSON<{ skills: Record<string, LockEntry> }>(PATHS.lockFile);
+  const d = readJSON<{ skills: Record<string, LockEntry> }>(lockFile);
   if (d?.skills) for (const [k, v] of Object.entries(d.skills)) m.set(k, v);
   return m;
 }
 
-function readPlugins(): Map<string, PluginEntry> {
+function isInside(child: string, root: string): boolean {
+  const rel = path.relative(path.resolve(root), path.resolve(child));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+function readPlugins(pluginsFile: string): Map<string, PluginEntry> {
   const m = new Map<string, PluginEntry>();
   const d = readJSON<{
     plugins: Record<
       string,
       Array<{ installPath: string; version: string; gitCommitSha?: string }>
     >;
-  }>(PATHS.pluginsFile);
-  if (d?.plugins) {
-    for (const [key, entries] of Object.entries(d.plugins)) {
-      const e = entries[0];
-      if (!e?.installPath) continue;
-      const skillsDir = path.join(e.installPath, "skills");
-      if (!fs.existsSync(skillsDir)) continue;
-      let names: string[] = [];
-      try {
-        names = fs.readdirSync(skillsDir);
-      } catch {
-        /* ignore */
-      }
-      for (const n of names) {
-        try {
-          if (
-            fs.statSync(path.join(skillsDir, n)).isDirectory() &&
-            !m.has(n)
-          ) {
+  }>(pluginsFile);
+  if (!d?.plugins) return m;
+
+  for (const [key, entries] of Object.entries(d.plugins)) {
+    if (!Array.isArray(entries)) continue;
+    for (const e of entries) {
+      if (!e?.installPath || !fs.existsSync(e.installPath)) continue;
+      const manifest = readJSON<{ skills?: string | string[] }>(
+        path.join(e.installPath, ".claude-plugin", "plugin.json"),
+      );
+      const rawRoots =
+        manifest?.skills === undefined
+          ? ["skills"]
+          : Array.isArray(manifest.skills)
+            ? manifest.skills
+            : [manifest.skills];
+
+      for (const relRoot of rawRoots) {
+        if (typeof relRoot !== "string") continue;
+        const absRoot = path.resolve(e.installPath, relRoot);
+        if (!isInside(absRoot, e.installPath) || !fs.existsSync(absRoot)) continue;
+
+        // 支持直接指向 SKILL.md 或包含子目录的 skills/ 根目录
+        if (path.basename(absRoot).toLowerCase() === "skill.md") {
+          const dir = path.dirname(absRoot);
+          const n = path.basename(dir);
+          if (!m.has(n)) {
             m.set(n, {
               plugin: key,
               installPath: e.installPath,
+              skillDir: dir,
               version: e.version,
               gitCommitSha: e.gitCommitSha,
             });
           }
+          continue;
+        }
+
+        let names: string[] = [];
+        try {
+          names = fs.readdirSync(absRoot);
         } catch {
-          /* ignore */
+          continue;
+        }
+        for (const n of names) {
+          if (n.startsWith(".")) continue;
+          const dir = path.join(absRoot, n);
+          try {
+            if (fs.statSync(dir).isDirectory() && fs.existsSync(path.join(dir, "SKILL.md")) && !m.has(n)) {
+              m.set(n, {
+                plugin: key,
+                installPath: e.installPath,
+                skillDir: dir,
+                version: e.version,
+                gitCommitSha: e.gitCommitSha,
+              });
+            }
+          } catch {
+            /* ignore */
+          }
         }
       }
     }
@@ -108,14 +145,12 @@ function listDir(p: string): string[] {
 
 function summarize(skills: Skill[]): ScanResult["summary"] {
   const byOrigin: Record<Origin, number> = {
-    "self-laohan": 0,
-    "self-cheat": 0,
-    dbskill: 0,
-    "tool-managed": 0,
-    governed: 0,
-    openclaw: 0,
+    "git-repo": 0,
     npx: 0,
     plugin: 0,
+    "tool-managed": 0,
+    local: 0,
+    openclaw: 0,
     orphan: 0,
   };
   const healthIssues = {
@@ -140,43 +175,96 @@ function summarize(skills: Skill[]): ScanResult["summary"] {
   return { byOrigin, healthIssues, total: skills.length };
 }
 
-export function scan(): ScanResult {
-  const lock = readLock();
-  const plugins = readPlugins();
+/** 按优先级查找并读取任意宿主/插件中真实存在的 SKILL.md 预览（修复单宿主/插件预览为空的问题） */
+export function readSkillPreview(
+  name: string,
+  skill: Skill,
+  paths: DoctorPaths,
+  maxChars = 2000,
+): string | null {
+  if (!name || name.includes("/") || name.includes("\\") || name === "." || name === "..") {
+    return null;
+  }
+  const candidates = [
+    path.join(paths.agentsSkills, name, "SKILL.md"),
+    path.join(paths.claudeSkills, name, "SKILL.md"),
+    path.join(paths.codexSkills, name, "SKILL.md"),
+    path.join(paths.openclawSkills, name, "SKILL.md"),
+    ...(skill.plugin ? [path.join(skill.plugin.skillDir, "SKILL.md")] : []),
+  ];
+  for (const file of candidates) {
+    try {
+      if (fs.existsSync(file)) {
+        return fs.readFileSync(file, "utf-8").slice(0, maxChars);
+      }
+    } catch {
+      /* continue */
+    }
+  }
+  return null;
+}
+
+export function scan(options?: { home?: string; envRepos?: string }): ScanResult {
+  const paths = resolvePaths(options?.home, options?.envRepos);
+  const lock = readLock(paths.lockFile);
+  const plugins = readPlugins(paths.pluginsFile);
+  const notccIgnore = loadNotccIgnore(paths.notccIgnoreFile);
+
   const names = new Set<string>([
-    ...listDir(PATHS.agentsSkills),
-    ...listDir(PATHS.claudeSkills),
-    ...listDir(PATHS.openclawSkills), // OpenClaw 独有 skill（README 承诺的双生态覆盖）
-    ...listDir(PATHS.codexSkills), // Codex 安装位独有（反向链定式的真身层）
+    ...listDir(paths.agentsSkills),
+    ...listDir(paths.claudeSkills),
+    ...listDir(paths.codexSkills),
+    ...listDir(paths.openclawSkills),
     ...lock.keys(),
-    ...plugins.keys(), // 含插件自带 skill（ECC/claude-mem/waza 等），让"插件"来源可见
+    ...plugins.keys(),
   ]);
+
   const skills: Skill[] = [];
   for (const name of names) {
-    // 过滤无 SKILL.md 的目录（框架目录如 adapters/learned 不是真 skill）
+    const agents = pathInfo(path.join(paths.agentsSkills, name));
+    const claude = pathInfo(path.join(paths.claudeSkills, name));
+    const codex = pathInfo(path.join(paths.codexSkills, name));
+    const openclaw = pathInfo(path.join(paths.openclawSkills, name));
+
+    // 任意一层出现失效软链时也必须收入结果，防止 dangling symlink 被 hasSkill 漏过滤
+    const hasDangling =
+      (agents.state === "symlink" && !agents.exists) ||
+      (claude.state === "symlink" && !claude.exists) ||
+      (codex.state === "symlink" && !codex.exists) ||
+      (openclaw.state === "symlink" && !openclaw.exists);
+
     const hasSkill =
-      fs.existsSync(path.join(PATHS.agentsSkills, name, "SKILL.md")) ||
-      fs.existsSync(path.join(PATHS.claudeSkills, name, "SKILL.md")) ||
-      fs.existsSync(path.join(PATHS.openclawSkills, name, "SKILL.md")) ||
-      fs.existsSync(path.join(PATHS.codexSkills, name, "SKILL.md")) ||
+      hasDangling ||
+      fs.existsSync(path.join(paths.agentsSkills, name, "SKILL.md")) ||
+      fs.existsSync(path.join(paths.claudeSkills, name, "SKILL.md")) ||
+      fs.existsSync(path.join(paths.codexSkills, name, "SKILL.md")) ||
+      fs.existsSync(path.join(paths.openclawSkills, name, "SKILL.md")) ||
       plugins.has(name);
     if (!hasSkill) continue;
-    const agents = pathInfo(path.join(PATHS.agentsSkills, name));
-    const claude = pathInfo(path.join(PATHS.claudeSkills, name));
-    const codex = pathInfo(path.join(PATHS.codexSkills, name));
-    const openclaw = pathInfo(path.join(PATHS.openclawSkills, name));
+
     const lockEntry = lock.get(name);
     const pluginEntry = plugins.get(name);
     const { origin, originDetail } = classify(
       name,
       agents,
       claude,
+      paths,
       lockEntry,
       pluginEntry,
       openclaw,
       codex,
     );
-    const health = checkHealth(name, agents, claude, origin, pluginEntry);
+    const health = checkHealth(
+      name,
+      agents,
+      claude,
+      codex,
+      openclaw,
+      origin,
+      paths,
+      notccIgnore,
+      pluginEntry,
+    );
     skills.push({
       name,
       agents,
@@ -191,5 +279,5 @@ export function scan(): ScanResult {
     });
   }
   skills.sort((a, b) => a.name.localeCompare(b.name));
-  return { skills, summary: summarize(skills) };
+  return { skills, summary: summarize(skills), repos: paths.gitRepos };
 }

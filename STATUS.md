@@ -6,6 +6,8 @@
 
 ## 近期流水
 
+**2026-12-30·开源对外体检优化与文档重写。** 针对对外公开仓库系统排查并修复：① 通用化来源分类（移除已退役私人仓 `cheat-on-content`/`dbskill` 硬编码，收敛为 7 类通用来源，支持向上探测 `.git` 零配置识别任意本地 Git 仓 + `SKILLSDOCTOR_REPOS` 自定义漂移比对仓，同步解决 `laohan-devrules` 被误归孤儿问题）；② 修复 `lib/scanner.ts` 漏过滤失效断链 bug（本机实测立现 `~/.openclaw/skills` 下 35 条真实断链）、补齐 `codex`/`openclaw` 断链检查、插件清单对齐 `.claude-plugin/plugin.json` 并加路径越界保护、多宿主/插件 `SKILL.md` 预览兜底、`duplicateCopy` 排除同真实文件软链；③ 升级前端交互（修复健康徽章固定红色 bug、来源卡片与健康标签点击联动筛选、主表实时搜索、自动隐藏为 0 的 OpenClaw、移除 `ECC` 硬编码与 5 个模板 SVG）；④ 新增 `tests/scanner-health.test.mts` 隔离单测，重写中英文 `README` 并更新 GitHub 仓库简介/官网/标签。
+
 **2026-12-12·运行证据支持按调用与读取合计排序，区分最近场景验收失败与加载失败。** 仅调整页面展示并说明版本比对只覆盖 `SKILL.md`。保留默认顺序、采集范围和验收判定。26 项测试、lint 与构建通过。Playwright 用受控样例核实两类失败、交叉筛选、顺序恢复及窄屏布局，真实本机接口验证排序与恢复。真实日志覆盖有限，验收失败分支使用样例验证。
 
 **2026-11-17·PR #1 运行证据功能已集成 main（direct 合同闭环）。** 收尾审计窗口执行：本地复验全过（`npm test` 26/26、lint 0、build 0）→ 独立对抗复审（GLM 满配 TOOLED 窗口，34 断言+9 项 HTTP 实测：伪装 Host×4/Next 规范化差异/跨源/origin:null/端口错配全 403、IPv6 疑点实测排除、验收绑定 12 反例全 fail-closed、正例真通过；结论 0×P0-P2、3×P3 观察项不阻塞；[复审回执](docs/handoff/review-pr1-runtime-evidence-20261117.md)）→ 本地合并（与 main 的 origin-meta/STATUS 冲突语义融合：保留 nestedDuplicate 检查项+采用 PR 的 notInCC 文案）→ push。至此该功能经 Hy3（PR 时）+GLM（本次）两轮异模型复核。PR #1 随 push 自动标记 merged，远端分支已删。

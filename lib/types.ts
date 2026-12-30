@@ -1,13 +1,11 @@
 export type Origin =
-  | "self-laohan"
-  | "self-cheat"
-  | "dbskill"
-  | "tool-managed"
-  | "governed"
-  | "openclaw"
+  | "git-repo"
   | "npx"
   | "plugin"
-  | "orphan"
+  | "tool-managed"
+  | "local"
+  | "openclaw"
+  | "orphan";
 
 export type PathState = "real" | "symlink" | "absent";
 
@@ -22,8 +20,9 @@ export interface LockEntry {
 }
 
 export interface PluginEntry {
-  plugin: string; // key in installed_plugins.json, e.g. "ecc@everything-claude-code"
+  plugin: string; // key in installed_plugins.json, e.g. "claude-hud@claude-hud"
   installPath: string;
+  skillDir: string; // directory containing SKILL.md inside installPath
   version: string;
   gitCommitSha?: string;
 }
@@ -39,9 +38,9 @@ export interface Health {
   drift?: { repo: string; diffLines: number };
   dangling?: boolean;
   dualEntity?: boolean;
-  nestedDuplicate?: boolean; // skill 目录内嵌同名子目录含 SKILL.md（npx update 残留，Codex 递归扫描双重注入）
+  nestedDuplicate?: boolean; // skill 目录内嵌同名子目录含 SKILL.md（Codex 递归扫描会双重注入）
   notInCC?: boolean;
-  brokenLink?: boolean; // 自研 skill 以实体副本存在，未按规范 symlink→git 仓库
+  brokenLink?: boolean; // 本地以实体副本存在，未按规范 symlink 到对应本地 Git 仓
 }
 
 export interface Skill {
@@ -74,4 +73,5 @@ export interface ScanSummary {
 export interface ScanResult {
   skills: Skill[];
   summary: ScanSummary;
+  repos: string[];
 }

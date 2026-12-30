@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import { ORIGIN_META, healthItems } from "@/lib/origin-meta";
+import { HEALTH_META, ORIGIN_META, healthItems } from "@/lib/origin-meta";
 import type { Origin, Skill } from "@/lib/types";
 
 export function OriginBadge({ origin }: { origin: Origin }) {
@@ -21,7 +21,7 @@ export function HealthBadges({ skill }: { skill: Skill }) {
         <Badge
           key={it.key}
           variant="outline"
-          className={`text-xs ${it.detail ? "" : ""} bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30`}
+          className={`text-xs ${HEALTH_META[it.key].badge}`}
           title={it.detail}
         >
           {it.label}

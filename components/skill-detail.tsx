@@ -57,8 +57,13 @@ export function SkillDetail({
           {currentError && <p role="alert" className="text-red-600">{currentError}</p>}
           {s && (
             <div className="space-y-4 text-sm">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <OriginBadge origin={s.origin} />
+                {s.originDetail?.repo && (
+                  <Badge variant="secondary" className="font-mono text-xs">
+                    {s.originDetail.repo}
+                  </Badge>
+                )}
                 {s.originDetail?.source && (
                   <Badge variant="secondary" className="font-mono text-xs">
                     {s.originDetail.source}
@@ -76,7 +81,9 @@ export function SkillDetail({
                   <div>
                     {s.agents.state === "absent"
                       ? "—"
-                      : `${s.agents.state}${s.agents.target ? ` → ${s.agents.target}` : ""}`}
+                      : `${s.agents.state}${s.agents.target ? ` → ${s.agents.target}` : ""}${
+                          s.agents.state === "symlink" && !s.agents.exists ? " (⚠ 失效)" : ""
+                        }`}
                   </div>
                 </div>
                 <div>
@@ -84,7 +91,9 @@ export function SkillDetail({
                   <div>
                     {s.claude.state === "absent"
                       ? "—"
-                      : `${s.claude.state}${s.claude.target ? ` → ${s.claude.target}` : ""}`}
+                      : `${s.claude.state}${s.claude.target ? ` → ${s.claude.target}` : ""}${
+                          s.claude.state === "symlink" && !s.claude.exists ? " (⚠ 失效)" : ""
+                        }`}
                   </div>
                 </div>
                 <div>
@@ -94,9 +103,21 @@ export function SkillDetail({
                       ? s.agents.state !== "absent"
                         ? "✓ 经 agents 全量扫描可达（目录桥接非必需）"
                         : "—"
-                      : `${s.codex.state}${s.codex.target ? ` → ${s.codex.target}` : ""}`}
+                      : `${s.codex.state}${s.codex.target ? ` → ${s.codex.target}` : ""}${
+                          s.codex.state === "symlink" && !s.codex.exists ? " (⚠ 失效)" : ""
+                        }`}
                   </div>
                 </div>
+                {s.openclaw.state !== "absent" && (
+                  <div>
+                    <div className="text-muted-foreground">openclaw</div>
+                    <div>
+                      {`${s.openclaw.state}${s.openclaw.target ? ` → ${s.openclaw.target}` : ""}${
+                        s.openclaw.state === "symlink" && !s.openclaw.exists ? " (⚠ 失效)" : ""
+                      }`}
+                    </div>
+                  </div>
+                )}
               </div>
               {s.lock && (
                 <>

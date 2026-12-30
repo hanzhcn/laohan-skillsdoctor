@@ -48,7 +48,7 @@ export function RuntimePanel() {
       </div>
       <div className="rounded-lg border bg-muted/30 p-3 text-sm leading-6">
         当前检查 Claude 主配置的全局入口与 Codex 原生目录；Claude 系列日志共享时无法确认使用了哪个配置。
-        Codex 日志仅识别结构化读取工具，Shell / exec 中的读取不猜作调用。OpenClaw 等其他宿主暂未接入运行态。
+        Codex 日志仅识别结构化读取工具，Shell / exec 中的读取不猜作调用。其他宿主暂未接入运行态。
         全程不调用模型、不自动执行技能。无证据显示“未验证”。
         <p>场景验收只核对 <code>SKILL.md</code> 的版本。单独修改脚本或参考资料后，旧记录不会自动过期，需重新验证相关场景。</p>
       </div>

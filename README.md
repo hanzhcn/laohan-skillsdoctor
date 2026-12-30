@@ -1,124 +1,162 @@
 # laohan-skillsdoctor
 
-> 原名 skill-doctor，2026-10 起更名为 laohan-skillsdoctor。
+> 本地只读的 **AI Agent Skills 体检与运行证据仪表盘** —— 面向 Claude Code / Codex / Antigravity / Paseo 等兼容 `~/.agents/skills` 的生态，一眼看清你的 skills 来自哪里、有没有断链/漂移/副本污染，以及到底有没有被宿主真实看到、调用并跑通。
 
-> Claude Code / Codex / OpenClaw **skill 体检仪表盘** —— 一目了然看清你的 skills 来自哪里、有没有污染/漂移/孤儿。
+简体中文 · [English](./README.en.md)
 
-[English](./README.en.md) · 简体中文
+> 原名 `skill-doctor`，2026-10 起更名为 `laohan-skillsdoctor`。
 
-## 为什么做
+---
 
-用 Claude Code / OpenClaw 一段时间后，`~/.agents/skills` 和 `~/.claude/skills` 会堆出几百个 skill，来自四面八方：自己写的、`npx skills add` 装的、ECC 等插件自带的、OpenClaw 自带的……还会被某次操作批量塞进一堆**插件 skill 副本**（污染），或者自研 skill 的本地副本和 git 仓库**双向漂移**（你改了本地没推、仓库改了没拉，CC 一直读旧版）。
+## 为什么做这个工具？
 
-现成的 skill 管理器（jiweiyeah/Skills-Manager 等）都是"入库分发"或"手动打标签"，**没有一个自动按来源分类、检测污染/漂移/孤儿**。laohan-skillsdoctor 把这套审计逻辑产品化。
+用 Claude Code、Codex 或各类 Agent 宿主一段时间后，`~/.agents/skills` 和 `~/.claude/skills` 很容易堆出几十甚至上百个 skill，来源混杂：自己用 Git 维护的、`npx skills add` 装的、插件市场自带的、某个宿主自动托管的……很快就会踩到一堆隐蔽问题：
 
-## 功能
+- **失效断链（dangling symlink）**：旧 skill 删了或改名了，桥接目录里还留着死链接，平时肉眼根本发现不了
+- **内容漂移与链断副本（drift / brokenLink）**：本应软链到 Git 仓的 skill 变成了实体副本——你改了本地没提交，或拉了仓库但宿主一直在读旧副本
+- **插件副本污染（duplicateCopy）**：插件本身已提供某 skill，全局目录又被塞进一份同名副本（甚至已被改得和插件原件不一致）
+- **双份实体与嵌套残留（dualEntity / nestedDuplicate）**：`agents` 和 `claude` 各存一份实体，或者目录里套了一层 `<name>/<name>/SKILL.md` 导致 Codex 递归扫描双重注入
+- **“装了 ≠ 模型看见 ≠ 真用上 ≠ 真有效”**：目录里有文件不代表宿主当前加载了它，更不代表它在实际任务里真的调用成功并产出合格结果
 
-- **自动来源分类**：自研（laohan/cheat）/ dbskill / 工具管理 / 治理真身 / npx / 插件副本 / OpenClaw / 孤儿，一眼看清
-- **技能运行证据**：分别展示当前宿主目录、历史注入、真实调用/读取与场景验收；文件健康不等于模型已看到或有效执行
-- **健康检查**：
-  - 🔴 失效链接（dangling symlink）
-  - 🔴 CC 缺桥接入口（agents 有但 claude 没；仅文件层检查，不据此推断模型不可见；`source-command-*` 与自定义忽略名单豁免）
-  - 🟡 插件副本（和插件 skill 同名，标注 SKILL.md 逐字一致/有差异）
-  - 🟡 双份实体（agents + claude 都是实体，漂移温床）
-  - 🟡 漂移（自研 skill 的本地 vs git 仓库 SKILL.md diff）
-  - 🟡 链断副本（自研 skill 以实体存在，未按规范 symlink 到 git 仓库；仅当 git 仓有同名 skill 时标记，治理仓真身不报）
-- **详情视图**：agents / claude / codex 路径状态、npx 锁文件元数据、插件原件路径、漂移 diff、SKILL.md 预览
+现成的 skill 管理器大多侧重“入库分发”或“手动打标签”。`laohan-skillsdoctor` 只做一件事：**本地只读体检 + 基于证据的运行态核验**。
 
-## 安装
+---
+
+## 30 秒本地启动
 
 ```bash
 git clone https://github.com/hanzhcn/laohan-skillsdoctor.git
 cd laohan-skillsdoctor
 npm install
 npm run dev
-# 打开 http://localhost:3000
+# 浏览器打开 http://127.0.0.1:3000
 ```
 
-默认仅监听 `127.0.0.1`，网页只读扫描，不修改技能、宿主配置或会话日志，不调用模型、不自动运行技能脚本。
+### 可选配置（零配置也可直接用）
 
-## 运行证据如何判断
+- **自动识别任意本地 Git 仓**：只要你的 skill 是软链指向任意本地 Git 仓库（向上自动探测 `.git`），无需任何配置即可归类为「本地 Git 仓」并显示仓库名。
+- **指定漂移比对仓（`SKILLSDOCTOR_REPOS`）**：如果你希望进一步检测「本地实体副本忘记软链回某几个 Git 仓（`brokenLink`）」并生成 `SKILL.md` 差异 diff（`drift`），启动时传入逗号分隔路径即可（支持 `<repo>/<name>/SKILL.md` 与 `<repo>/skills/<name>/SKILL.md` 两种目录结构）：
+  ```bash
+  SKILLSDOCTOR_REPOS=~/my-skills,~/work/team-skills/skills npm run dev
+  ```
+- **忽略有意不桥接 CC 的条目**：在 `~/.agents/.skd-ignore-notcc` 中每行写一个 skill 名（支持 `#` 注释），即可抑制对应的 `CC缺桥接入口` 提醒。
 
-| 层级 | 证据与状态 | 不做的推断 |
-|------|-----------|-----------|
-| 宿主可见 | Codex 原生 `app-server` 的 `initialize` / `skills/list` 目录协议，区分列出、关闭、未列出、探测失败；Claude / Codex 保存记录中的宿主注入另列时间 | 目录可达不等于当前会话已注入；本次 app 所在目录的清单不代表其他项目 |
-| 实际调用 | Claude `Skill`、结构化 `Read` 调用与对应 tool result；按宿主/会话/调用 ID 去重；错误、无结果、返回待确认分开 | 聊天提及不算调用；读取成功不证明遵守技能；同名多版本不强行分摊 |
-| 有效执行 | 绑定真实调用、加载正文、当前 `SKILL.md` 的 SHA-256、具体场景及验收命令结果的本地记录 | 一次验收只覆盖对应场景。版本比对仅覆盖 `SKILL.md` |
+> **安全边界**：默认仅绑定 `127.0.0.1`，所有 API 严格校验 `Host`、端口、`Origin` 与跨站标记；网页全程**只读扫描**，不改任何文件、不改宿主配置、不调模型、不自动执行任何技能脚本，也不向前端返回聊天正文、思维链或命令输出。
 
-要找出经常调用又需要检查的技能，在「技能运行证据」里选「调用与读取次数从多到少」，再按宿主或情况筛选。「有加载失败」检查日志里是否出现过加载错误。「最近场景验收失败」检查最近关联的场景验收是否失败或超时。排序统计所选范围内能归属到该入口的调用和读取，包含失败和待确认记录。日志覆盖不完整时，次数仅代表已观察到的部分。
+---
 
-- Claude 当前支持主配置全局目录/已登记插件；其他 Claude 配置的共享日志无法确定配置归属，按“Claude 系列历史证据”展示。未拿到当前 Claude 模型完整列表时显示“当前列表未验证”。
-- Codex 调用证据只识别结构化读取工具，不猜测 Shell / `exec` 脚本内是否采用技能；OpenClaw 等其他宿主运行态尚未接入。
-- 最近 7/30/90 天可选；日志枚举按修改时间筛选，再按事件时间过滤。默认读取总上限 20 秒、1 GiB、3000 文件，单行 8 MiB；超限、坏行、权限问题均明确显示部分覆盖，不能把零记录解释成未使用。刷新合并缓存 30 秒。
-- 文件目录遍历上限 3 秒、10000 目录、64 层，超限公开；插件组件声明须在其安装目录内，外部真源可通过既有软链到达。三条本地 API 都检查实际 Host、端口、Origin 和跨站标记，避免 Next.js 规范化 URL 后误放行外部来源。
-- 网页仅返回调用 ID、工具名、时间、路径、计数和摘要，不返回聊天正文、思维链、模型请求、命令参数或输出。原有文件体检单独保留。
+## 核心能力
 
-### 记录一次场景验收
+### 1. 文件与来源体检
 
-先在宿主真实使用技能，再运行你为产物选择的验收程序。详情里可查会话 ID、调用 ID 与真实技能路径：
+#### 自动来源分类（7 类通用归属）
+
+| 来源 | 说明 |
+|------|------|
+| **本地 Git 仓** (`git-repo`) | 软链指向任意本地 Git 仓，或与 `SKILLSDOCTOR_REPOS` 配置仓同名的本地副本（附带仓库名标签） |
+| **npx 安装** (`npx`) | 在 `~/.agents/.skill-lock.json` 有登记记录，详情可查来源仓与安装/更新时间 |
+| **插件自带/副本** (`plugin`) | 在 `~/.claude/plugins/installed_plugins.json` 的插件目录中声明的 skill（兼容 `.claude-plugin/plugin.json` 自定义 `skills` 路径），按插件分组且 >20 项默认折叠 |
+| **工具/宿主托管** (`tool-managed`) | 由 Codex、Paseo 插件或独立工具安装位托管的反向软链 / 单宿主条目 |
+| **本地实体** (`local`) | 直接存放在 `~/.agents/skills/` 的本地自建实体目录 |
+| **OpenClaw** (`openclaw`) | 来自 `~/.openclaw/skills/` 的条目（本机无 OpenClaw 条目时自动隐藏，不占界面） |
+| **孤儿** (`orphan`) | 失效断链、仅游离在单层目录等无法归属的异常条目 |
+
+#### 7 项文件层健康检查
+
+- **失效链接 (`dangling`)**：覆盖 `agents` / `claude` / `codex` / `openclaw` 四层，断链不再被静默漏扫
+- **CC 缺桥接入口 (`notInCC`)**：`~/.agents/skills` 存在但 `~/.claude/skills` 缺失（支持 `source-command-*` 内置豁免与 `.skd-ignore-notcc` 自定义名单；仅文件层提示，不据此推断模型不可见）
+- **插件副本 (`duplicateCopy`)**：与已装插件自带 skill 同名且非同一真实文件，自动比对 `SKILL.md` 是「逐字一致」还是「有差异」
+- **内容漂移 (`drift`)**：本地实体副本与已配置 Git 仓的 `SKILL.md` 存在行数差异，详情弹窗可直接查看 diff
+- **链断副本 (`brokenLink`)**：已配置 Git 仓存在同名 skill，但本地以实体副本存放而非软链
+- **双份实体 (`dualEntity`)**：`agents` 与 `claude` 两处都是实体目录，极易双向漂移
+- **嵌套残留 (`nestedDuplicate`)**：目录内嵌 `<name>/<name>/SKILL.md`，会导致 Codex 递归扫描双重注入
+
+#### 交互体验
+
+- 点击任意**来源汇总卡片**或**健康问题标签**可直接联动筛选列表
+- 支持按技能名、Git 仓库名、npx 来源、软链路径、健康问题关键字**实时搜索**
+- 点击任意行打开**详情弹窗**：展示各层路径与断链状态、`npx` 锁文件元数据、插件原件路径、漂移 diff，以及跨 `agents / claude / codex / openclaw / plugin` 的 `SKILL.md` 预览
+
+---
+
+### 2. 技能运行证据（宿主可见 · 真实调用 · 场景验收）
+
+文件存在、甚至加载成功，都不能单独证明技能在真实任务里有效。仪表盘顶部将运行态证据拆成三层独立核验：
+
+| 层级 | 证据来源与状态 | 明确不做的推断 |
+|------|----------------|----------------|
+| **宿主可见** | Codex 原生 `app-server` 的 `initialize` / `skills/list` 目录协议（区分列出、关闭、未列出、探测失败）；Claude / Codex 历史日志中的注入记录另列时间 | 目录可达 ≠ 当前会话已注入；单目录探测不代表其他项目一致 |
+| **实际调用** | Claude `Skill` 调用、结构化 `Read` 调用与对应 tool result；按宿主/会话/调用 ID 去重，区分加载成功、失败、待确认与无结果 | 聊天提及不算调用；Codex Shell/`exec` 内读取不猜作调用；同名多版本不强行分摊 |
+| **有效执行** | 绑定真实调用、加载正文、当前 `SKILL.md` SHA-256、具体场景与本地验收程序结果的验收回执 | 一次验收只覆盖对应场景；版本校验仅覆盖 `SKILL.md`，修改脚本/参考资料需重验 |
+
+- 支持按**调用与读取次数从多到少**排序，支持筛选「有加载失败」「最近场景验收失败」「旧验收已过期」等状态，支持最近 `7 / 30 / 90` 天窗口。
+- 扫描受严格预算保护（日志 20 秒 / 1 GiB / 3000 文件 / 单行 8 MiB；目录遍历 3 秒 / 10000 目录 / 64 层；刷新缓存 30 秒），超限或坏行会明确标示“部分覆盖”，绝不把零记录误判成未使用。
+
+#### 记录一次场景验收（CLI）
+
+先在宿主真实使用技能，在详情中复制会话 ID、调用 ID 与技能绝对路径，再运行你选择的验收命令：
 
 ```bash
 npm run verify:skill -- --help
 npm run verify:skill -- \
   --skill /absolute/path/to/SKILL.md \
   --host claude --session SESSION_ID --call CALL_ID \
-  --scenario "本次任务产物满足哪些具体条件" \
+  --scenario "本次任务产物满足的具体验收条件" \
   --check-name "项目回归检查" \
   --timeout-seconds 60 \
   -- npm test
 ```
 
-Web API 不接受或执行命令。此 CLI 仅在明确启动时执行给定程序，不经 shell 展开；要求加载正文与当前版本完全一致，动态替换无法匹配时拒绝。POSIX 上超时回收本次验收的进程组，单次 1–300 秒，输出总量上限 8 MiB。通过、非零退出和超时均保存记录到 `~/.agents/skillsdoctor/evidence/`；不保存命令参数或输出正文。记录为本地证据，不提供防篡改认证，场景判据和人的接受仍由任务定义。
+> Web API 绝不执行命令；该 CLI 仅在终端手动运行时直接执行指定程序（不经 shell 展开），校验加载正文与当前 `SKILL.md` 完全一致后才记录，结果保存到 `~/.agents/skillsdoctor/evidence/`（只存场景、时间戳、退出状态与哈希，不保存命令参数或输出正文）。
 
-`SKILL.md` 的哈希变化会使关联的旧记录过期。单独修改 `scripts/` 或 `references/` 不会自动使记录过期，需要重新验证受影响的场景。调用后文件修改时间更新、历史日志缺失、调用失败、只有名称无法绑定版本或缺少验收记录时，保持未验证。路径按本次文件系统解析，历史软链曾指向何处没有完整快照。页面不会自动调用模型或执行所有已安装技能。
+---
 
-## 开发验证
+## 数据源与分类规则
+
+| 数据源 | 默认路径 |
+|--------|----------|
+| agents 真身层 | `~/.agents/skills/` |
+| Claude Code 桥接层 | `~/.claude/skills/` |
+| Codex 目录 | `~/.codex/skills/` |
+| OpenClaw 目录（可选） | `~/.openclaw/skills/` |
+| npx 锁文件 | `~/.agents/.skill-lock.json` |
+| Claude 插件清单 | `~/.claude/plugins/installed_plugins.json` |
+| CC 忽略名单（可选） | `~/.agents/.skd-ignore-notcc` |
+| 本地 Git 漂移比对仓（可选） | 环境变量 `SKILLSDOCTOR_REPOS`（逗号分隔） |
+
+分类优先级：
+1. 单宿主独有（仅 OpenClaw 或仅 Codex 存在）→ `openclaw` / `tool-managed`
+2. 有效软链指向 OpenClaw / 宿主及工具托管安装位（`.claude/skills`、`.codex/skills`、`paseo-plugins`、`.agents/use-family`）/ 任意本地 Git 仓（配置仓或向上自动探测 `.git`）→ `openclaw` / `tool-managed` / `git-repo`
+3. 命中 `.skill-lock.json` 或插件清单 → `npx` / `plugin`
+4. `agents` 实体目录：若在配置 Git 仓存在同名 `SKILL.md` → `git-repo`（并标 `brokenLink` / `drift`）；否则 → `local`
+5. 以上均不满足（如失效软链、游离目录）→ `orphan`
+
+---
+
+## 开发与自验
 
 ```bash
-npm test
-npm run lint
-npm run build
+npm test         # 30 项单测（文件扫描/健康检查 + 运行态安全/日志解析/验收回执）
+npm run lint     # ESLint 检查
+npm run build    # Next.js 16 生产构建验证
 ```
 
-## 数据源
+**技术栈**：Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 · shadcn/ui
 
-| 来源 | 路径 |
-|------|------|
-| agents 真身 | `~/.agents/skills/` |
-| CC 桥接层 | `~/.claude/skills/` |
-| npx 锁文件 | `~/.agents/.skill-lock.json` |
-| 插件清单 | `~/.claude/plugins/installed_plugins.json` |
-| 自研 git | `~/Documents/laohan-skills/` |
-| cheat git | `~/Documents/cheat-on-content/skills/` |
-| dbskill git | `~/Documents/dbskill/skills/` |
-| Codex | `~/.codex/skills/` |
-| OpenClaw | `~/.openclaw/skills/` |
+---
 
-> 三个自研仓路径是作者本机的目录布局，可在 `lib/paths.ts` 中改成你的路径。目录不存在时，相关分类、漂移与链断检查会自动跳过。
+## 更多老韩AI 开源与公开项目
 
-## 分类规则
+如果你也在折腾 AI Agent、内容自动化或获客增长，欢迎顺手看看我在持续公开维护的其他项目：
 
-1. 仅 OpenClaw / 仅 Codex 层存在 → OpenClaw 自带 / 工具管理（Codex 安装位）
-2. symlink 指向 `Documents/laohan-skills` → 自研 laohan
-3. symlink 指向 `cheat-on-content` → 自研 cheat
-4. symlink 指向 `.openclaw/skills` → OpenClaw
-5. symlink 指向 `.claude/skills`、`.codex/skills` 或 `paseo-plugins` → 工具管理
-6. `dbs*` 且 dbskill 仓有同名 skill → dbskill
-7. `.skill-lock.json` 有记录 → npx
-8. 与某插件 skills/ 同名 → 插件副本
-9. agents 实体：`laohan-*` → 自研 laohan（治理真身），`cheat-*` → 自研 cheat，其余 → 治理真身
-10. 以上都不是 → 孤儿 ⚠️
+| 项目 | 简介 | 入口 |
+|------|------|------|
+| **laohan-skills** | 我自己高频在用的 9 个独立 Agent Skills：全平台内容下载与离线转录、口播创作引擎、抖音合规审查、B-roll 素材供应、数字人音色资产、爆款盲评校准、技术三路核验等，拆箱即用 | [GitHub](https://github.com/hanzhcn/laohan-skills) |
+| **老韩AI 官网** | 「一个 BOT 获客，一个 BOT 成交」—— AI 自动化获客与成交增长方法论与产品矩阵 | [laohan.ai](https://laohan.ai) |
+| **数字人口播智能体** | 「少一点重复拍摄，多一点爆款复刻」—— 面向创作者与团队的数字人口播短视频生产工具 | [a.hanzhenhua.com](https://a.hanzhenhua.com) |
+| **老韩提示词库** | 38 份真实业务打磨出的结构化提示词，支持在线分类检索与一键复制 | [prompt.hanzhenhua.com](https://prompt.hanzhenhua.com) · [GitHub](https://github.com/hanzhcn/laohan-prompts) |
 
-## 技术栈
-
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 · shadcn/ui
-
-## 路线图
-
-- [x] 只读体检（扫描/分类/健康检查/详情）
-- [ ] 写操作（删除副本/转 symlink/同步仓库，带二次确认）
-- [ ] 更新检测（git fetch / skillFolderHash 比对）
-- [ ] Tauri 桌面打包
+---
 
 ## License
 

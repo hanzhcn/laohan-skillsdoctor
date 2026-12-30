@@ -1,27 +1,24 @@
-import fs from "fs";
-import os from "os";
-import path from "path";
-import { execFileSync } from "child_process";
-import type { Health, PathInfo, Origin, PluginEntry } from "./types";
-import { PATHS } from "./paths";
-import { repoForOrigin } from "./classify";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import type { Health, PathInfo, Origin, PluginEntry } from "./types.ts";
+import type { DoctorPaths } from "./paths.ts";
+import { findRepoSkillPath } from "./classify.ts";
 
 /**
- * notInCC 抑制名单：这些 skill 有意不桥接 CC，不算健康问题。
- * 内置规则：source-command-*（自述"迁移来源参考，宿主能力未验证"的参考材料，
- * 且与 ECC 命令大面积重复，桥接只会污染 CC 列表——2026-10-21 拍板不桥）。
- * 外部名单：~/.agents/.skd-ignore-notcc 一行一个 skill 名，可自行增删。
+ * notInCC 抑制名单：有意不桥接 Claude Code 的条目不报健康告警。
+ * 外部名单：~/.agents/.skd-ignore-notcc（每行一个 skill 名称，支持 # 注释）。
  */
 const NOTCC_BUILTIN_PREFIXES = ["source-command-"];
 
-function loadNotccIgnore(): Set<string> {
+export function loadNotccIgnore(ignoreFile: string): Set<string> {
   const s = new Set<string>();
   try {
     const lines = fs
-      .readFileSync(path.join(os.homedir(), ".agents", ".skd-ignore-notcc"), "utf-8")
+      .readFileSync(ignoreFile, "utf-8")
       .split("\n")
       .map((l) => l.trim())
-      .filter(Boolean);
+      .filter((l) => l && !l.startsWith("#"));
     for (const l of lines) s.add(l);
   } catch {
     /* 文件不存在 = 无外部名单 */
@@ -36,115 +33,117 @@ function isNotccSuppressed(name: string, ignoreList: Set<string>): boolean {
 
 function diffLineCount(a: string, b: string): number {
   try {
-    const out = execFileSync("diff", ["--", a, b], {
-      encoding: "utf-8",
-    });
+    const out = execFileSync("diff", ["--", a, b], { encoding: "utf-8" });
     return out
       .split("\n")
       .filter((l) => l.startsWith("<") || l.startsWith(">")).length;
   } catch (e: unknown) {
-    // diff exits non-zero when files differ but still writes diff to stdout
     const out = (e as { stdout?: string }).stdout;
-    if ((e as { status?: number }).status === 1 && out)
+    if ((e as { status?: number }).status === 1 && out) {
       return out
         .split("\n")
         .filter((l) => l.startsWith("<") || l.startsWith(">")).length;
+    }
     throw new Error("文件差异检查未成功完成，不能判定无漂移");
   }
-}
-
-/** 自研 skill 对应的 git 仓 SKILL.md 路径（治理仓实体/仓库无此 skill 时为 null） */
-function repoSkillPath(name: string, origin: Origin): string | null {
-  const repo = repoForOrigin(origin);
-  if (!repo) return null;
-  const p = path.join(repo, name, "SKILL.md");
-  return fs.existsSync(p) ? p : null;
-}
-
-/** brokenLink = 该 symlink 到 git 仓却以实体存在（agents 实体 + git 仓同名并存 = 双份漂移源）。
- *  治理真身（真身在治理仓、git 仓无同名）是规范形态，不报。 */
-function isBrokenLink(name: string, origin: Origin, agents: PathInfo): boolean {
-  if (agents.state !== "real") return false;
-  if (origin !== "self-laohan" && origin !== "self-cheat") return false;
-  return repoSkillPath(name, origin) !== null;
 }
 
 export function checkHealth(
   name: string,
   agents: PathInfo,
   claude: PathInfo,
+  codex: PathInfo,
+  openclaw: PathInfo,
   origin: Origin,
+  paths: DoctorPaths,
+  notccIgnore: Set<string>,
   plugin?: PluginEntry,
 ): Health {
   const h: Health = {};
 
-  // dangling symlink
+  // 1. 失效链接（覆盖 agents / claude / codex / openclaw 四层）
   if (
     (agents.state === "symlink" && !agents.exists) ||
-    (claude.state === "symlink" && !claude.exists)
+    (claude.state === "symlink" && !claude.exists) ||
+    (codex.state === "symlink" && !codex.exists) ||
+    (openclaw.state === "symlink" && !openclaw.exists)
   ) {
     h.dangling = true;
   }
 
-  // dual entity (agents + claude both real dirs → drift-prone)
+  // 2. 双份实体（agents + claude 均为实体目录，极易漂移）
   if (agents.state === "real" && claude.state === "real") {
     h.dualEntity = true;
   }
 
-  // nested duplicate: <skill>/<skill>/SKILL.md（npx update 只重写外层不清嵌套旧版；
-  // Codex 递归扫描会双重注入。判例 2026-10-24 paseo 六件套）
+  // 3. 嵌套残留：<skill>/<skill>/SKILL.md（Codex 递归扫描会双重注入）
   const nestedIn = (base: string) =>
     fs.existsSync(path.join(base, name, name, "SKILL.md"));
-  if (nestedIn(PATHS.agentsSkills) || nestedIn(PATHS.claudeSkills)) {
+  if (nestedIn(paths.agentsSkills) || nestedIn(paths.claudeSkills)) {
     h.nestedDuplicate = true;
   }
 
-  // not in CC (agents has it, claude doesn't → CC can't see it)
-  // 有意不桥接的（source-command-* 参考材料 / 外部抑制名单）不算健康问题
+  // 4. CC 缺桥接入口（agents 存在但 claude 缺失）
   if (agents.state !== "absent" && claude.state === "absent") {
-    if (!isNotccSuppressed(name, loadNotccIgnore())) h.notInCC = true;
+    if (!isNotccSuppressed(name, notccIgnore)) h.notInCC = true;
   }
 
-  // brokenLink：自研 skill 实体副本，repo 存在的同名 skill 未通过 symlink 接链
-  if (isBrokenLink(name, origin, agents)) h.brokenLink = true;
-
-  // duplicate copy (local has real/symlink + plugin has same name → compare)
-  if (plugin) {
-    const pluginSkill = path.join(plugin.installPath, "skills", name, "SKILL.md");
-    const localSkill = path.join(PATHS.agentsSkills, name, "SKILL.md");
-    if (fs.existsSync(pluginSkill) && fs.existsSync(localSkill)) {
-      const identical =
-        fs.readFileSync(pluginSkill, "utf-8") ===
-        fs.readFileSync(localSkill, "utf-8");
-      h.duplicateCopy = { plugin: plugin.plugin, identical };
+  // 5. 链断副本 & 漂移：本地实体副本与已纳管 Git 仓存在同名 SKILL.md
+  const matchedRepo =
+    origin === "git-repo" ? findRepoSkillPath(name, paths.gitRepos) : null;
+  if (matchedRepo && agents.state === "real") {
+    h.brokenLink = true;
+    const localSkill = path.join(paths.agentsSkills, name, "SKILL.md");
+    if (fs.existsSync(localSkill)) {
+      const dl = diffLineCount(localSkill, matchedRepo.skillMd);
+      if (dl > 0) h.drift = { repo: matchedRepo.skillMd, diffLines: dl };
     }
   }
 
-  // drift：实体副本 vs git 仓库真身（symlink 形态本就指向仓库，无需比）
-  const repoSkill = repoSkillPath(name, origin);
-  if (repoSkill && agents.state === "real") {
-    const localSkill = path.join(PATHS.agentsSkills, name, "SKILL.md");
-    if (fs.existsSync(localSkill)) {
-      const dl = diffLineCount(localSkill, repoSkill);
-      if (dl > 0) h.drift = { repo: repoSkill, diffLines: dl };
+  // 6. 插件副本冲突检查（排除直接软链指向插件原件本身的情况）
+  if (plugin) {
+    const pluginSkill = path.join(plugin.skillDir, "SKILL.md");
+    const agentsSkill = path.join(paths.agentsSkills, name, "SKILL.md");
+    const claudeSkill = path.join(paths.claudeSkills, name, "SKILL.md");
+    const localSkill = fs.existsSync(agentsSkill)
+      ? agentsSkill
+      : fs.existsSync(claudeSkill)
+        ? claudeSkill
+        : null;
+    if (localSkill && fs.existsSync(pluginSkill)) {
+      let sameRealFile = false;
+      try {
+        sameRealFile =
+          fs.realpathSync(pluginSkill) === fs.realpathSync(localSkill);
+      } catch {
+        /* ignore */
+      }
+      if (!sameRealFile) {
+        const identical =
+          fs.readFileSync(pluginSkill, "utf-8") ===
+          fs.readFileSync(localSkill, "utf-8");
+        h.duplicateCopy = { plugin: plugin.plugin, identical };
+      }
     }
   }
 
   return h;
 }
 
-/** build drift diff text for detail view */
-export function driftDiff(name: string, origin: Origin): string | null {
-  const repoSkill = repoSkillPath(name, origin);
-  if (!repoSkill) return null;
-  const localSkill = path.join(PATHS.agentsSkills, name, "SKILL.md");
+/** 详情视图：返回本地实体副本与对应 Git 仓的 SKILL.md diff */
+export function driftDiff(name: string, paths: DoctorPaths): string | null {
+  const matchedRepo = findRepoSkillPath(name, paths.gitRepos);
+  if (!matchedRepo) return null;
+  const localSkill = path.join(paths.agentsSkills, name, "SKILL.md");
   if (!fs.existsSync(localSkill)) return null;
   try {
-    return execFileSync("diff", ["--", localSkill, repoSkill], {
+    return execFileSync("diff", ["--", localSkill, matchedRepo.skillMd], {
       encoding: "utf-8",
     });
   } catch (e: unknown) {
-    if ((e as { status?: number }).status === 1) return (e as { stdout?: string }).stdout ?? null;
+    if ((e as { status?: number }).status === 1) {
+      return (e as { stdout?: string }).stdout ?? null;
+    }
     throw new Error("文件差异详情读取失败");
   }
 }
